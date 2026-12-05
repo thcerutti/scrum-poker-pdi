@@ -1,22 +1,31 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { NameForm } from "@/components/JoinForm";
 import { PokerRoom } from "@/components/PokerRoom";
 import { normalizeRoomCode } from "@/lib/room-code";
 import { announceLeft, loadUser, onLeftElsewhere, saveUser, type StoredUser } from "@/lib/user";
 
+/** `/sala/<código>` é reescrito para esta página estática (next.config.ts), então o
+ *  código vem da URL do navegador, e não dos parâmetros da rota. */
+const codeFromUrl = () => normalizeRoomCode(window.location.pathname.split("/")[2] ?? "");
+
 export default function RoomPage() {
-  const params = useParams<{ code: string }>();
   const router = useRouter();
-  const code = normalizeRoomCode(params.code);
-  // Carregado só no cliente, depois da hidratação, porque depende do localStorage.
+  // Carregados só no cliente, depois da hidratação: dependem da URL e do localStorage.
+  const [code, setCode] = useState<string | null>(null);
   const [user, setUser] = useState<StoredUser | null>(null);
 
-  useEffect(() => setUser(loadUser()), []);
-  useEffect(() => onLeftElsewhere(code, () => router.push("/")), [code, router]);
+  useEffect(() => {
+    const fromUrl = codeFromUrl();
+    if (!fromUrl) return router.replace("/");
+    setCode(fromUrl);
+    setUser(loadUser());
+  }, [router]);
 
-  if (!user) return null;
+  useEffect(() => (code ? onLeftElsewhere(code, () => router.push("/")) : undefined), [code, router]);
+
+  if (!code || !user) return null;
 
   if (!user.name) {
     return (

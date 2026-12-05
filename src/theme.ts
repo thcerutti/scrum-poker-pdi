@@ -2,32 +2,32 @@
 import { createTheme, type Shadows } from "@mui/material/styles";
 
 /**
- * Tema da marca Way2: superfície escura fixa e acento do segmento PDI.
+ * Tema sempre escuro, com um único acento.
  * A paleta do MUI precisa de hex (ele deriva tons claros e escuros a partir
- * dela), então os valores abaixo espelham os tokens de src/styles/way2. Nos
- * estilos de componente, use sempre as variáveis --w2-*.
+ * dela), então os valores abaixo espelham os tokens de src/styles/tokens.css.
+ * Nos estilos de componente, use sempre as variáveis --sp-*.
  */
-const W2 = {
-  pagina: "#0A1730", // --w2-sup-escuro-pagina
-  cartao: "#203460", // --w2-sup-escuro-elev-2
-  borda: "#3A5285", // --w2-borda-escura
-  texto: "#FFFFFF", // --w2-branco
-  textoSecundario: "#D1D1D1", // --w2-cinza-300
-  acento: "#00B856", // --w2-verd-escuro, acento do PDI sobre superfície escura
+const COLORS = {
+  pagina: "#0A1730", // --sp-superficie
+  cartao: "#203460", // --sp-superficie-elevada
+  borda: "#3A5285", // --sp-borda
+  texto: "#FFFFFF", // --sp-texto
+  textoSecundario: "#D1D1D1",
+  acento: "#00B856", // --sp-acento
 };
 
-const pill = "var(--w2-raio-pill)";
+const pill = "var(--sp-raio-pill)";
 
 export const theme = createTheme({
   cssVariables: true,
   palette: {
     mode: "dark",
-    primary: { main: W2.acento, contrastText: W2.pagina },
-    background: { default: W2.pagina, paper: W2.cartao },
-    text: { primary: W2.texto, secondary: W2.textoSecundario },
-    divider: W2.borda,
+    primary: { main: COLORS.acento, contrastText: COLORS.pagina },
+    background: { default: COLORS.pagina, paper: COLORS.cartao },
+    text: { primary: COLORS.texto, secondary: COLORS.textoSecundario },
+    divider: COLORS.borda,
   },
-  // No tema escuro da marca a elevação é borda de 1px, nunca sombra.
+  // A elevação é borda de 1px, nunca sombra.
   shadows: Array(25).fill("none") as Shadows,
   shape: { borderRadius: 8 },
   typography: {
@@ -50,8 +50,8 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           backgroundImage: "none",
-          backgroundColor: "var(--w2-superficie-elevada)",
-          border: "var(--w2-borda-1) solid var(--w2-borda-elevada)",
+          backgroundColor: "var(--sp-superficie-elevada)",
+          border: "var(--sp-borda-1) solid var(--sp-borda-elevada)",
           borderRadius: 20,
         },
       },
@@ -60,9 +60,9 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           // Cabeçalho é faixa de serviço: superfície chapada, separada por divisor.
-          backgroundColor: "var(--w2-superficie)",
+          backgroundColor: "var(--sp-superficie)",
           border: 0,
-          borderBottom: "var(--w2-borda-1) solid var(--w2-borda)",
+          borderBottom: "var(--sp-borda-1) solid var(--sp-borda)",
           borderRadius: 0,
         },
       },
@@ -72,40 +72,40 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           borderRadius: pill,
-          transition: "background-color var(--w2-mov-2) var(--w2-mov-curva), border-color var(--w2-mov-2) var(--w2-mov-curva), opacity var(--w2-mov-2) var(--w2-mov-curva)",
+          transition: "background-color var(--sp-mov-2) var(--sp-mov-curva), border-color var(--sp-mov-2) var(--sp-mov-curva), opacity var(--sp-mov-2) var(--sp-mov-curva)",
           "&.Mui-focusVisible": {
-            outline: "var(--w2-foco-largura) solid var(--w2-foco)",
-            outlineOffset: "var(--w2-foco-deslocamento)",
+            outline: "var(--sp-foco-largura) solid var(--sp-foco)",
+            outlineOffset: "var(--sp-foco-deslocamento)",
           },
         },
         contained: {
-          backgroundColor: "var(--w2-acento)",
-          color: "var(--w2-texto-inverso)",
-          "&:hover": { backgroundColor: "var(--w2-acento)", opacity: 0.88 },
+          backgroundColor: "var(--sp-acento)",
+          color: "var(--sp-texto-inverso)",
+          "&:hover": { backgroundColor: "var(--sp-acento)", opacity: 0.88 },
           "&.Mui-disabled": {
-            backgroundColor: "var(--w2-acento)",
-            color: "var(--w2-texto-inverso)",
+            backgroundColor: "var(--sp-acento)",
+            color: "var(--sp-texto-inverso)",
             opacity: 0.4,
           },
         },
         // Contorno sempre no acento; dentro do cartão o texto fica branco.
         outlined: {
-          borderColor: "var(--w2-acento)",
-          color: "var(--w2-texto)",
+          borderColor: "var(--sp-acento)",
+          color: "var(--sp-texto)",
           "&:hover": {
-            borderColor: "var(--w2-acento)",
-            backgroundColor: "color-mix(in srgb, var(--w2-acento) 14%, transparent)",
+            borderColor: "var(--sp-acento)",
+            backgroundColor: "color-mix(in srgb, var(--sp-acento) 14%, transparent)",
           },
         },
         text: {
-          color: "var(--w2-texto)",
-          "&:hover": { backgroundColor: "color-mix(in srgb, var(--w2-acento) 14%, transparent)" },
+          color: "var(--sp-texto)",
+          "&:hover": { backgroundColor: "color-mix(in srgb, var(--sp-acento) 14%, transparent)" },
         },
       },
     },
     MuiIconButton: {
       styleOverrides: {
-        root: { "&.Mui-focusVisible": { outline: "var(--w2-foco-largura) solid var(--w2-foco)" } },
+        root: { "&.Mui-focusVisible": { outline: "var(--sp-foco-largura) solid var(--sp-foco)" } },
       },
     },
     MuiChip: {
@@ -113,66 +113,66 @@ export const theme = createTheme({
         root: {
           borderRadius: pill,
           backgroundColor: "transparent",
-          border: "var(--w2-borda-1) solid var(--w2-acento-tag-borda)",
-          color: "var(--w2-texto)",
+          border: "var(--sp-borda-1) solid var(--sp-acento-tag-borda)",
+          color: "var(--sp-texto)",
           fontWeight: 700,
         },
         avatar: {
-          backgroundColor: "var(--w2-acento)",
-          color: "var(--w2-texto-inverso)",
+          backgroundColor: "var(--sp-acento)",
+          color: "var(--sp-texto-inverso)",
           fontWeight: 700,
         },
       },
     },
     MuiLinearProgress: {
       styleOverrides: {
-        root: { backgroundColor: "var(--w2-borda)" },
-        bar: { backgroundColor: "var(--w2-acento-area-elevada)" },
+        root: { backgroundColor: "var(--sp-borda)" },
+        bar: { backgroundColor: "var(--sp-acento-area-elevada)" },
       },
     },
     MuiTooltip: {
       styleOverrides: {
         tooltip: {
-          backgroundColor: "var(--w2-superficie-elevada-2)",
-          border: "var(--w2-borda-1) solid var(--w2-borda)",
-          color: "var(--w2-texto)",
+          backgroundColor: "var(--sp-superficie-elevada-2)",
+          border: "var(--sp-borda-1) solid var(--sp-borda)",
+          color: "var(--sp-texto)",
           fontSize: "0.875rem",
           fontWeight: 300,
         },
-        arrow: { color: "var(--w2-superficie-elevada-2)" },
+        arrow: { color: "var(--sp-superficie-elevada-2)" },
       },
     },
     MuiSnackbarContent: {
       styleOverrides: {
         root: {
-          backgroundColor: "var(--w2-superficie-elevada-2)",
-          border: "var(--w2-borda-1) solid var(--w2-acento)",
-          color: "var(--w2-texto)",
+          backgroundColor: "var(--sp-superficie-elevada-2)",
+          border: "var(--sp-borda-1) solid var(--sp-acento)",
+          color: "var(--sp-texto)",
           borderRadius: 8,
         },
       },
     },
     MuiOutlinedInput: {
       styleOverrides: {
-        notchedOutline: { borderColor: "var(--w2-borda)" },
+        notchedOutline: { borderColor: "var(--sp-borda)" },
         root: {
-          "&:hover .MuiOutlinedInput-notchedOutline": { borderColor: "var(--w2-acento)" },
-          "&.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: "var(--w2-acento)" },
+          "&:hover .MuiOutlinedInput-notchedOutline": { borderColor: "var(--sp-acento)" },
+          "&.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: "var(--sp-acento)" },
         },
       },
     },
     // Rótulo focado fica branco: texto no tom de acento sobre o cartão é proibido.
     MuiInputLabel: {
-      styleOverrides: { root: { "&.Mui-focused": { color: "var(--w2-texto)" } } },
+      styleOverrides: { root: { "&.Mui-focused": { color: "var(--sp-texto)" } } },
     },
     MuiDialog: {
-      styleOverrides: { paper: { backgroundColor: "var(--w2-superficie-elevada)" } },
+      styleOverrides: { paper: { backgroundColor: "var(--sp-superficie-elevada)" } },
     },
     MuiBackdrop: {
       styleOverrides: {
         root: {
           "&:not(.MuiBackdrop-invisible)": {
-            backgroundColor: "color-mix(in srgb, var(--w2-superficie) 75%, transparent)",
+            backgroundColor: "color-mix(in srgb, var(--sp-superficie) 75%, transparent)",
           },
         },
       },

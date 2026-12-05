@@ -3,7 +3,7 @@ import { isCardValue, type CardValue } from "@/lib/deck";
 import { isPid, publicId } from "@/lib/participant";
 import { isRoomCode } from "@/lib/room-code";
 import { currentAdmin, getStore, NotRoomAdminError, RoomNotFoundError, type RoomStore } from "@/lib/store";
-import type { Participant, RevealGif, RoomState } from "@/lib/types";
+import type { Participant, PublicRoomState, RevealGif, RoomState } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,9 @@ const STALE_AFTER_MS = 150_000;
  *  heartbeat, para que recarregar ou fechar uma aba duplicada não a tire da mesa. */
 const AWAY_GRACE_MS = 20_000;
 const MAX_NAME_LENGTH = 30;
+/** A leitura é igual para todos e fica esse tempo na CDN da Vercel: numa sala com N
+ *  pessoas, chega à função e ao Redis cerca de uma leitura por segundo, não N. */
+const CDN_CACHE_SECONDS = 1;
 
 const isRound = (round: unknown): round is number =>
   typeof round === "number" && Number.isSafeInteger(round) && round >= 0;
@@ -37,18 +40,19 @@ function parseGif(gif: unknown): RevealGif | null {
   return { url, width, height, title: typeof title === "string" ? title.slice(0, 200) : "" };
 }
 
-async function readState(room: RoomStore, pid: string | null): Promise<RoomState> {
-  const fields = await room.getAll();
+/** Voto válido na rodada atual; voto vazio ("{rodada}:") é voto retirado. */
+function voteOf(fields: Record<string, string>, id: string, round: number): CardValue | null {
+  const [voteRound, value] = (fields[`v:${id}`] ?? "").split(":");
+  return Number(voteRound) === round && isCardValue(value) ? value : null;
+}
+
+function publicState(fields: Record<string, string>): PublicRoomState {
   if (!fields.createdAt) throw new RoomNotFoundError();
 
   const round = Number(fields.round ?? 0);
   const revealed = fields.revealed === String(round);
   const since = activeSince();
-  const selfId = pid ? publicId(pid) : null;
-
   const participants: Participant[] = [];
-  let myVote: CardValue | null = null;
-  let seated = false;
 
   for (const [key, name] of Object.entries(fields)) {
     if (!key.startsWith("p:")) continue;
@@ -56,13 +60,7 @@ async function readState(room: RoomStore, pid: string | null): Promise<RoomState
     // Quem sumiu só deixa de aparecer: o voto continua lá se a pessoa voltar na mesma rodada.
     if (Number(fields[`s:${id}`] ?? 0) < since) continue;
 
-    const [voteRound, value] = (fields[`v:${id}`] ?? "").split(":");
-    const vote = Number(voteRound) === round && isCardValue(value) ? value : null;
-    if (id === selfId) {
-      myVote = vote;
-      seated = true;
-    }
-
+    const vote = voteOf(fields, id, round);
     participants.push({ id, name, voted: vote !== null, vote: revealed ? vote : null });
   }
 
@@ -71,7 +69,16 @@ async function readState(room: RoomStore, pid: string | null): Promise<RoomState
   const rawGif = revealed ? fields[`gif:${round}`] : undefined;
   const gif = rawGif ? (JSON.parse(rawGif) as RevealGif) : null;
 
-  return { round, revealed, participants, adminId: currentAdmin(fields, since), selfId, seated, myVote, gif };
+  return { ver: Number(fields.ver ?? 0), round, revealed, participants, adminId: currentAdmin(fields, since), gif };
+}
+
+/** Estado público mais o de quem fez a ação. Só vai nas respostas de POST, nunca no GET cacheado. */
+async function readState(room: RoomStore, pid: string): Promise<RoomState> {
+  const fields = await room.getAll();
+  const state = publicState(fields);
+  const selfId = publicId(pid);
+  const seated = state.participants.some((p) => p.id === selfId);
+  return { ...state, selfId, seated, myVote: seated ? voteOf(fields, selfId, state.round) : null };
 }
 
 async function handle({ params }: RouteContext, run: (room: RoomStore) => Promise<NextResponse>) {
@@ -80,23 +87,34 @@ async function handle({ params }: RouteContext, run: (room: RoomStore) => Promis
     if (!isRoomCode(code)) throw new RoomNotFoundError();
     return await run(getStore().room(code));
   } catch (error) {
+    // Erros nunca vão para o cache: um 404 guardado faria uma sala recém-criada parecer inexistente.
+    const headers = { "Cache-Control": "no-store" };
     if (error instanceof RoomNotFoundError) {
-      return NextResponse.json({ error: "Sala não encontrada." }, { status: 404 });
+      return NextResponse.json({ error: "Sala não encontrada." }, { status: 404, headers });
     }
     if (error instanceof NotRoomAdminError) {
-      return NextResponse.json({ error: "Só o admin da sala pode revelar ou limpar a votação." }, { status: 403 });
+      return NextResponse.json({ error: "Só o admin da sala pode revelar ou limpar a votação." }, { status: 403, headers });
     }
     console.error("[scrum-poker]", error);
     return NextResponse.json(
       { error: "A sala está indisponível no momento. Tente de novo em instantes." },
-      { status: 503 },
+      { status: 503, headers },
     );
   }
 }
 
-export function GET(request: NextRequest, context: RouteContext) {
-  const pid = request.headers.get("x-participant");
-  return handle(context, async (room) => NextResponse.json(await readState(room, isPid(pid) ? pid : null)));
+/** Leitura pública: não olha quem pede, então a CDN pode servir a mesma resposta à sala toda. */
+export function GET(_request: NextRequest, context: RouteContext) {
+  return handle(context, async (room) =>
+    NextResponse.json(publicState(await room.getAll()), {
+      headers: {
+        // O navegador não guarda (a tela quer sempre a versão nova); a CDN da Vercel guarda por 1 s.
+        // `no-store` aqui impediria também a CDN, por isso `max-age=0`.
+        "Cache-Control": "public, max-age=0, must-revalidate",
+        "Vercel-CDN-Cache-Control": `max-age=${CDN_CACHE_SECONDS}`,
+      },
+    }),
+  );
 }
 
 export function POST(request: NextRequest, context: RouteContext) {

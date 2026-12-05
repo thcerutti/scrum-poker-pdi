@@ -46,6 +46,7 @@ Quando o admin sai da mesa, o cargo passa para a pessoa presente que entrou prim
 | --- | --- |
 | Clicar em **Sair** | Na hora |
 | Fechar a aba | Cerca de 20 s depois, se nenhuma outra aba da mesma pessoa der sinal |
+| Ficar 30 min sem usar a sala | Cerca de 20 s depois, como ao fechar a aba (ver Presença) |
 | Ficar sem sinal | Depois de cerca de 2,5 min |
 | Recarregar a página ou fechar uma aba duplicada | Não passa |
 
