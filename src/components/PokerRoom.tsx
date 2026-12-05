@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import Alert from "@mui/material/Alert";
 import AppBar from "@mui/material/AppBar";
 import Avatar from "@mui/material/Avatar";
@@ -30,15 +30,28 @@ import StyleIcon from "@mui/icons-material/Style";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import { analyzeVotes, CARD_VALUES, type CardValue } from "@/lib/deck";
 import { fetchRevealGif } from "@/lib/klipy";
-import type { RoomAction, RoomState } from "@/lib/types";
+import { withPrivate } from "@/lib/room-state";
+import { openTabChannel, type TabChannel } from "@/lib/tab-channel";
+import type { PublicRoomState, RoomAction, RoomState } from "@/lib/types";
 import { SelectableCard } from "./PokerCard";
 import { GifCard } from "./GifCard";
 import { ResultPanel } from "./ResultPanel";
 import { Seat } from "./Seat";
 
 const POLL_INTERVAL_MS = 1500;
-const HEARTBEAT_INTERVAL_MS = 15_000;
+/** Sala quieta (sem mudança nem interação há QUIET_AFTER_MS): lê a cada 5 s. */
+const QUIET_POLL_INTERVAL_MS = 5000;
+const QUIET_AFTER_MS = 5 * 60_000;
+/** Sem mudança nem interação por esse tempo, a pessoa sai da mesa e a tela para de ler a sala. */
+const IDLE_AFTER_MS = 30 * 60_000;
+/** Bem abaixo dos 150 s de tolerância do servidor, mesmo com o navegador limitando os
+ *  timers de abas em segundo plano a um por minuto. */
+const HEARTBEAT_INTERVAL_MS = 30_000;
+/** Outra aba da mesma pessoa fechou e avisou o servidor ("away"): a pessoa sairia em
+ *  20 s. Estes sinais chegam depois do aviso e a mantêm na mesa. */
+const SIBLING_CLOSED_BEATS_MS = [3_000, 12_000];
 const RETRY_INTERVAL_MS = 3000;
+const ACTIVITY_EVENTS = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"] as const;
 
 // Halo no acento chamando para revelar; não é sombra de elevação.
 const pulse = keyframes`
@@ -56,8 +69,9 @@ class ConflictError extends Error {
   }
 }
 
-async function fetchState([url, pid]: readonly [string, string]): Promise<RoomState> {
-  const res = await fetch(url, { cache: "no-store", headers: { "x-participant": pid } });
+/** A leitura é pública e pode vir do cache da CDN (até 1 s de atraso). */
+async function fetchPublicState(url: string): Promise<PublicRoomState> {
+  const res = await fetch(url, { cache: "no-store" });
   if (res.status === 404) throw new RoomGoneError();
   if (!res.ok) throw new Error("Falha ao carregar a sala.");
   return res.json();
@@ -88,8 +102,29 @@ interface PokerRoomProps {
 
 export function PokerRoom({ room, user, onLeave }: PokerRoomProps) {
   const api = `/api/rooms/${room}`;
-  const { data, error, mutate } = useSWR<RoomState>([api, user.id] as const, fetchState, {
-    refreshInterval: POLL_INTERVAL_MS,
+  const { cache } = useSWRConfig();
+  const current = useCallback(() => cache.get(api)?.data as RoomState | undefined, [cache, api]);
+  /** Última interação na página ou mudança na sala: decide o ritmo da leitura e a inatividade. */
+  const lastActivity = useRef(Date.now());
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  const channel = useRef<TabChannel | null>(null);
+
+  // A leitura é igual para todos; o que só esta pessoa sabe (selfId, voto) vem do cache,
+  // preenchido pelas respostas das ações.
+  const fetcher = useCallback(
+    async (url: string) => withPrivate(await fetchPublicState(url), current()),
+    [current],
+  );
+
+  // A identidade muda junto com `paused`: é o que faz o SWR religar o polling ao voltar.
+  const refreshInterval = useCallback(() => {
+    if (pausedRef.current) return 0;
+    return Date.now() - lastActivity.current >= QUIET_AFTER_MS ? QUIET_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
+  }, [paused]);
+
+  const { data, error, mutate } = useSWR<RoomState>(api, fetcher, {
+    refreshInterval,
     // Tem que ser menor que o polling; igual ao padrão (2 s), um a cada dois ciclos seria descartado.
     dedupingInterval: POLL_INTERVAL_MS - 500,
     // Sem isso, offline o polling só pararia, sem erro nem aviso na tela.
@@ -97,49 +132,116 @@ export function PokerRoom({ room, user, onLeave }: PokerRoomProps) {
     keepPreviousData: true,
     onErrorRetry: (retryError, _key, _config, revalidate, { retryCount }) => {
       if (retryError instanceof RoomGoneError) return;
-      setTimeout(() => revalidate({ retryCount }), RETRY_INTERVAL_MS);
+      // Pausada por inatividade, a tela não insiste: volta a ler quando a pessoa voltar.
+      setTimeout(() => !pausedRef.current && revalidate({ retryCount }), RETRY_INTERVAL_MS);
     },
   });
   const [confirmClear, setConfirmClear] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const join = useCallback(async () => {
-    await postAction(api, { action: "join", pid: user.id, name: user.name });
-    await mutate();
-  }, [api, user.id, user.name, mutate]);
+  /** Mostra o estado vindo de uma ação e o repassa às outras abas da mesma pessoa. */
+  const share = useCallback((state: RoomState) => channel.current?.post({ type: "state", state }), []);
 
-  // Presença: entra ao abrir, renova periodicamente e avisa ao fechar a aba.
+  const join = useCallback(async () => {
+    const state = await postAction(api, { action: "join", pid: user.id, name: user.name });
+    mutate(state, { revalidate: false });
+    share(state);
+  }, [api, user.id, user.name, mutate, share]);
+
+  // Presença: entra ao abrir, renova periodicamente, avisa ao fechar a aba e sai da
+  // mesa depois de muito tempo sem uso.
   useEffect(() => {
     const enter = () => join().catch(() => {});
-    const beat = () =>
+    const beat = () => {
+      if (pausedRef.current) return;
       postAction<{ seated: boolean }>(api, { action: "heartbeat", pid: user.id })
-        .then(({ seated }) => (seated ? undefined : join()))
+        .then(({ seated }) => (seated || pausedRef.current ? undefined : join()))
         .catch(() => {});
-    const onVisible = () => document.visibilityState === "visible" && enter();
+    };
+
+    /** Avisa as outras abas da mesma pessoa que esta deixou de dar sinal de vida. */
+    const announceClosing = () => {
+      const selfId = current()?.selfId;
+      if (selfId) channel.current?.post({ type: "closing", selfId });
+    };
+    const pause = () => {
+      pausedRef.current = true;
+      setPaused(true);
+      // Como fechar a aba: a pessoa sai depois da tolerância, com o voto guardado, a
+      // menos que esteja usando a sala em outra aba.
+      postAction(api, { action: "away", pid: user.id }).catch(() => {});
+      announceClosing();
+    };
+    const resume = () => {
+      pausedRef.current = false;
+      setPaused(false);
+      enter();
+    };
+    const onActivity = () => {
+      const wasQuiet = Date.now() - lastActivity.current >= QUIET_AFTER_MS;
+      lastActivity.current = Date.now();
+      if (pausedRef.current) resume();
+      // Sai do ritmo lento na hora, sem esperar o próximo ciclo de 5 s.
+      else if (wasQuiet) mutate();
+    };
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const wasPaused = pausedRef.current;
+      onActivity();
+      if (!wasPaused) enter();
+    };
     const onPageShow = (event: PageTransitionEvent) => event.persisted && enter();
     // "away" e não "leave": isto também dispara ao recarregar ou fechar uma aba
     // duplicada, e nesses casos a pessoa continua na mesa com o voto.
-    const onPageHide = () =>
+    const onPageHide = () => {
       navigator.sendBeacon(api, JSON.stringify({ action: "away", pid: user.id } satisfies RoomAction));
+      announceClosing();
+    };
+    const onTick = () => {
+      if (Date.now() - lastActivity.current < IDLE_AFTER_MS) beat();
+      else if (!pausedRef.current) pause();
+    };
+
+    const siblingBeats: ReturnType<typeof setTimeout>[] = [];
+    channel.current = openTabChannel(room, (message) => {
+      const mine = current();
+      if (message.type === "closing") {
+        if (message.selfId !== mine?.selfId) return;
+        for (const delay of SIBLING_CLOSED_BEATS_MS) siblingBeats.push(setTimeout(beat, delay));
+      } else if (message.state.selfId === mine?.selfId && message.state.ver >= (mine?.ver ?? 0)) {
+        mutate(message.state, { revalidate: false });
+      }
+    });
 
     enter();
-    const interval = setInterval(beat, HEARTBEAT_INTERVAL_MS);
+    const interval = setInterval(onTick, HEARTBEAT_INTERVAL_MS);
+    for (const name of ACTIVITY_EVENTS) window.addEventListener(name, onActivity, { passive: true });
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("pageshow", onPageShow);
     window.addEventListener("pagehide", onPageHide);
     return () => {
       clearInterval(interval);
+      siblingBeats.forEach(clearTimeout);
+      channel.current?.close();
+      channel.current = null;
+      for (const name of ACTIVITY_EVENTS) window.removeEventListener(name, onActivity);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("pagehide", onPageHide);
     };
-  }, [api, join, user.id]);
+  }, [api, room, join, user.id, mutate, current]);
+
+  // Uma mudança na sala também conta como atividade: quem acompanha sem mexer não sai.
+  const ver = data?.ver;
+  useEffect(() => {
+    lastActivity.current = Date.now();
+  }, [ver]);
 
   // Se saímos da mesa (ex.: aba ficou muito tempo suspensa), volta sozinho.
   const seated = data?.seated ?? true;
   useEffect(() => {
-    if (!seated) join().catch(() => {});
-  }, [seated, join]);
+    if (!seated && !paused) join().catch(() => {});
+  }, [seated, paused, join]);
 
   // A rodada mudou com o diálogo aberto: confirmar agora limparia a rodada seguinte.
   const currentRound = data?.round;
@@ -156,18 +258,20 @@ export function PokerRoom({ room, user, onLeave }: PokerRoomProps) {
   const run = useCallback(
     async (payload: RoomAction, optimisticData?: (current: RoomState) => RoomState) => {
       try {
-        return await mutate(postAction(api, payload), {
+        const state = await mutate(postAction(api, payload), {
           optimisticData: optimisticData && ((current) => (current ? optimisticData(current) : current!)),
           rollbackOnError: true,
           revalidate: false,
         });
+        if (state) share(state);
+        return state;
       } catch (e) {
         if (e instanceof ConflictError) mutate(e.state, { revalidate: false });
         setToast(e instanceof Error ? e.message : "Algo deu errado.");
         return undefined;
       }
     },
-    [api, mutate],
+    [api, mutate, share],
   );
 
   const copyLink = async () => {
@@ -297,7 +401,12 @@ export function PokerRoom({ room, user, onLeave }: PokerRoomProps) {
         {/* Seções empilhadas na largura toda: lado a lado, a altura do resultado
             (que cresce com o GIF) deixava um vão embaixo da mesa. */}
         <Stack spacing={3}>
-          {error && (
+          {paused && (
+            <Alert severity="info" variant="outlined">
+              Você saiu da mesa por inatividade. Mexa o mouse ou toque na tela para voltar.
+            </Alert>
+          )}
+          {error && !paused && (
             <Alert severity="warning" variant="outlined">
               Sem conexão com a sala. Tentando reconectar…
             </Alert>

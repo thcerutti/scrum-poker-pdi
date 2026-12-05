@@ -10,9 +10,10 @@ Como o app reconhece cada pessoa, sem cadastro nem senha.
 
 ## Segredo e id público
 
-- O `pid` é o segredo do navegador e nunca sai do servidor. Ele viaja no cabeçalho `x-participant` nas leituras e no corpo nas ações.
+- O `pid` é o segredo do navegador e nunca sai do servidor. Ele viaja só no corpo das ações.
 - A mesa recebe apenas o id público: os 16 primeiros caracteres do SHA-256 do `pid`. Ele não permite agir em nome da pessoa: usá-lo como `pid` não lê o voto, não tira ninguém da sala e não dá o cargo de admin.
-- Cada leitura devolve ao próprio usuário o seu id público (`selfId`), o do admin (`adminId`), se ele está na mesa (`seated`) e o seu voto (`myVote`).
+- A leitura da sala é pública e igual para todos: traz a mesa, a rodada e o id público do admin (`adminId`), mas nada de quem pede.
+- As respostas das ações devolvem ao próprio usuário, além da sala, o seu id público (`selfId`), se ele está na mesa (`seated`) e o seu voto (`myVote`). A tela guarda esses dados e os combina com as leituras seguintes.
 
 ## Limites
 
@@ -22,4 +23,4 @@ Como o app reconhece cada pessoa, sem cadastro nem senha.
 
 ## Verificação
 
-`src/app/api/rooms/[code]/route.test.ts` (grupos "segurança", "T28 entradas inválidas" e "admin da sala") e `e2e/room.spec.ts` (`T30/T31`, `T32`).
+`src/app/api/rooms/[code]/route.test.ts` (grupos "segurança", "leitura pública", "T28 entradas inválidas" e "admin da sala") e `e2e/room.spec.ts` (`T30/T31`, `T32`).

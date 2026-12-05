@@ -1,7 +1,8 @@
 # Scrum Poker
 
-Planning poker em Next.js + Material UI. Cada carta usa a analogia de veículos:
-quanto mais partes a entrega tem, mais pontos (Fibonacci).
+Planning poker em Next.js + Material UI, projeto pessoal de aprendizagem. Cada carta usa
+a analogia de veículos: quanto mais partes a entrega tem, mais pontos (Fibonacci). Roda
+nos planos gratuitos da Vercel e do Upstash.
 
 | Carta | Veículo  |
 | ----- | -------- |
@@ -41,12 +42,33 @@ quanto mais partes a entrega tem, mais pontos (Fibonacci).
 - Recarregar a página ou fechar uma aba duplicada não tira ninguém da mesa nem apaga o
   voto. Quem fecha a última aba sai em ~20 s; quem fica sem sinal sai em ~2,5 min e
   recupera o voto se voltar na mesma rodada. **Sair** remove a pessoa e o voto na hora.
+- Depois de 30 min sem mexer na página e sem nada mudar na sala, a pessoa sai da mesa
+  (como quem fecha a aba) e a tela para de consultar o servidor. Basta mexer o mouse ou
+  tocar na tela para voltar, com o voto, se a rodada for a mesma.
 - Quem sai da mesa depois da revelação deixa de contar no resultado.
 - Se alguém limpa a votação enquanto você clica em uma carta, o voto é recusado com um
   aviso: basta votar de novo na rodada nova.
 
-A sincronização é por polling (1,5 s) contra uma rota de API que guarda a sala em
-um hash do Redis, um por sala.
+A sincronização é por polling (1,5 s; 5 s com a sala quieta há 5 min) contra uma rota
+de API que guarda a sala em um hash do Redis, um por sala. A leitura é pública e fica
+1 s no cache da CDN da Vercel, então várias pessoas na mesma sala custam cerca de uma
+leitura no Redis por segundo (o cache é separado por região da CDN). Um contador de versão (`ver`) impede que uma leitura em cache
+desfaça na tela uma ação recente. O que é só seu (voto antes de revelar, se está na
+mesa) chega nas respostas das ações.
+
+### Custo nos planos gratuitos
+
+O limite que pesa é o do Upstash, de 500 mil comandos por mês, e ele cobra cada
+`redis.call` dentro dos scripts Lua. O orçamento de cada operação é testado em
+`src/app/api/rooms/[code]/route.test.ts` ("custo no Upstash"):
+
+| Operação | Comandos |
+| --- | --- |
+| Leitura da sala (no máximo uma por segundo por sala, pelo cache) | 1 |
+| Sinal de vida (a cada 30 s) e fechar a aba | 4 |
+| Entrar, votar, revelar, sair | 5 |
+| GIF | 4 |
+| Limpar a votação | 6 |
 
 ## Desenvolvimento
 
@@ -73,14 +95,23 @@ estiver usando a URL.
 
 ## Deploy na Vercel
 
-1. Importe o repositório na Vercel.
+1. Importe o repositório na Vercel. O `vercel.json` fixa as funções em `gru1` (São
+   Paulo), liga o Fluid compute e agenda um cron diário em `/api/keepalive`.
 2. Em **Storage**, adicione um banco **Upstash Redis** (Marketplace) ao projeto, na
-   mesma região das funções e sem réplicas de leitura (réplicas podem devolver dados
-   atrasados). Ele cria `KV_REST_API_URL` e `KV_REST_API_TOKEN` automaticamente
-   (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` também são aceitas).
+   região `sa-east-1` (a mesma das funções) e sem réplicas de leitura (réplicas podem
+   devolver dados atrasados). Ele cria `KV_REST_API_URL` e `KV_REST_API_TOKEN`
+   automaticamente (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` também são
+   aceitas). Se o banco ficar em outra região, ajuste `regions` no `vercel.json`.
 3. Para os GIFs, crie a variável `KLYPY_KEY` com a chave do KLIPY. Ela é embutida no
    build, então mudar a chave exige um novo deploy.
-4. Faça o deploy (ou redeploy, se o banco ou a chave foram adicionados depois).
+4. Opcional: crie `CRON_SECRET` (16 caracteres ou mais). A Vercel o envia ao cron, e
+   `/api/keepalive` passa a recusar chamadas sem ele. O cron só existe para o Upstash
+   gratuito não arquivar o banco depois de duas semanas sem uso.
+5. Faça o deploy (ou redeploy, se o banco ou a chave foram adicionados depois).
+
+Para conferir o cache da CDN num deploy, leia a mesma sala duas vezes em menos de 1 s:
+a segunda resposta deve vir com `x-vercel-cache: HIT`. O teste de carga conta essas
+leituras em `leiturasDoCacheDaCdn`.
 
 ### Sobre o KLIPY
 

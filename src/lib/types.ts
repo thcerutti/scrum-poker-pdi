@@ -16,20 +16,30 @@ export interface RevealGif {
   title: string;
 }
 
-export interface RoomState {
+/**
+ * O que a leitura da sala (GET) devolve: igual para todos, por isso a CDN pode
+ * guardar a resposta e servi-la a todos da sala.
+ */
+export interface PublicRoomState {
+  /** Sobe a cada escrita que muda a mesa: a tela descarta leituras mais antigas. */
+  ver: number;
   round: number;
   revealed: boolean;
   participants: Participant[];
   /** Id público do admin: só essa pessoa revela e limpa a votação. */
   adminId: string | null;
+  /** Só existe depois de revelada a rodada atual. */
+  gif: RevealGif | null;
+}
+
+/** O que as ações (POST) devolvem: o estado público mais o de quem fez a ação. */
+export interface RoomState extends PublicRoomState {
   /** Id público de quem fez a requisição, para se reconhecer na mesa. */
   selfId: string | null;
   /** Se quem fez a requisição está na mesa. */
   seated: boolean;
   /** Voto de quem fez a requisição na rodada atual (mesmo antes de revelar). */
   myVote: CardValue | null;
-  /** Só existe depois de revelada a rodada atual. */
-  gif: RevealGif | null;
 }
 
 export type RoomAction =

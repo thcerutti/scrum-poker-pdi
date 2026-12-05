@@ -14,8 +14,8 @@ import {
   type Person,
 } from "./helpers";
 
-/** Quanto a sala tolera uma aba fechada antes de tirar a pessoa da mesa (+ folga). */
-const AFTER_HEARTBEAT_MS = 17_000;
+/** Passada a tolerância de 20 s para uma aba fechada, e antes do próximo sinal de vida (30 s). */
+const AFTER_GRACE_MS = 25_000;
 /** Votar antes do polling trazer a rodada nova é recusado com aviso (T09). */
 const SYNC_MS = 2_500;
 
@@ -75,18 +75,22 @@ test("T14 recarregar a página mantém o lugar e o voto", async ({ browser }) =>
   await expect(votedCount(bia.page, 1)).toBeVisible();
 });
 
-test("T15 fechar uma segunda aba não tira a pessoa da mesa nem apaga o voto", async ({ browser }) => {
+test("T15 fechar uma segunda aba não tira a pessoa da mesa, nem o voto, nem o cargo", async ({ browser }) => {
   const ana = await join(browser, "Ana");
+  const bia = await join(browser, "Bia", ana.code);
   await clearRound(ana.page);
   await vote(ana.page, "3");
 
   const secondTab = await ana.context.newPage();
   await secondTab.goto(`/sala/${ana.code}`);
   await expect(seat(secondTab, ana.name)).toBeVisible();
+  await expect(card(secondTab, "3")).toHaveAttribute("aria-pressed", "true");
   await secondTab.close({ runBeforeUnload: true });
 
-  await ana.page.waitForTimeout(AFTER_HEARTBEAT_MS);
-  await expect(seat(ana.page, ana.name)).toBeVisible();
+  // Se a Ana tivesse saído da mesa, a Bia viraria admin e a Ana voltaria sem o cargo.
+  await ana.page.waitForTimeout(AFTER_GRACE_MS);
+  await expect(bia.page.getByText(`${ana.name} vai revelar os votos.`)).toBeVisible();
+  await expect(ana.page.getByRole("button", { name: "Limpar votação" })).toBeVisible();
   await expect(card(ana.page, "3")).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -122,7 +126,7 @@ test("T16 depois de Sair a pessoa não volta para a mesa", async ({ browser }) =
   await bia.page.getByRole("button", { name: "Sair" }).click();
 
   await expect(ana.page.getByText(bia.name, { exact: true })).toHaveCount(0);
-  await ana.page.waitForTimeout(AFTER_HEARTBEAT_MS);
+  await ana.page.waitForTimeout(AFTER_GRACE_MS);
   await expect(ana.page.getByText(bia.name, { exact: true })).toHaveCount(0);
 });
 
@@ -208,10 +212,10 @@ test("T30/T31 o identificador de quem está na mesa não dá acesso à pessoa", 
   const room = await (await request.get(api)).json();
   const target = room.participants.find((p: { name: string }) => p.name === bia.name);
 
-  const asBia = await (
-    await request.get(api, { headers: { "x-participant": target.id } })
-  ).json();
-  expect(asBia.myVote).toBeNull();
+  // A leitura é pública: não traz o voto de ninguém antes de revelar, nem com o id no cabeçalho.
+  const asBia = await (await request.get(api, { headers: { "x-participant": target.id } })).json();
+  expect(target).toMatchObject({ voted: true, vote: null });
+  expect(asBia).not.toHaveProperty("myVote");
 
   await request.post(api, { data: { action: "leave", pid: target.id } });
   await bia.page.waitForTimeout(3_500);
@@ -458,4 +462,45 @@ test("O05 quem vota vê que a próxima rodada depende de quem criou a sala", asy
 
   await expect(bia.page.getByText(`${ana.name} vai iniciar a próxima rodada.`)).toBeVisible();
   await expect(bia.page.getByText("Votos revelados. Aguarde a próxima rodada.")).toBeVisible();
+});
+
+test("I02 o voto dado numa aba aparece marcado nas outras abas da mesma pessoa", async ({ browser }) => {
+  const ana = await join(browser, "Ana");
+  await clearRound(ana.page);
+  const secondTab = await ana.context.newPage();
+  await secondTab.goto(`/sala/${ana.code}`);
+  await expect(seat(secondTab, ana.name)).toBeVisible();
+
+  // A leitura pública não traz o voto antes de revelar: só o aviso entre abas o leva.
+  await vote(secondTab, "8");
+  await expect(card(ana.page, "8")).toHaveAttribute("aria-pressed", "true");
+
+  await card(ana.page, "8").click();
+  await expect(card(secondTab, "8")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("I01 depois de 30 min sem uso a pessoa sai da mesa e volta ao mexer o mouse", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const ana = await join(browser, "Ana");
+  // O relógio falso vale só para a Bia: a Ana e o servidor seguem no tempo real.
+  const context = await browser.newContext();
+  await context.clock.install();
+  const page = await context.newPage();
+  const name = unique("Bia");
+  await enterOn(page, name, ana.code);
+  people.push({ context, page, name, code: ana.code });
+  await expect(seat(ana.page, name)).toBeVisible();
+
+  // O próximo sinal de vida encontra 31 min sem interação nem mudança na sala.
+  await page.clock.fastForward("31:00");
+
+  const notice = page.getByText(/saiu da mesa por inatividade/i);
+  await expect(notice).toBeVisible();
+  // Saiu como quem fecha a aba: some da mesa dos outros depois da tolerância de 20 s.
+  await expect(ana.page.getByText(name, { exact: true })).toHaveCount(0, { timeout: 40_000 });
+
+  await page.mouse.move(10, 10);
+  await page.mouse.move(200, 200);
+  await expect(notice).toBeHidden();
+  await expect(seat(ana.page, name)).toBeVisible();
 });

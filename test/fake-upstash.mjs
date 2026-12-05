@@ -1,5 +1,7 @@
 // Redis REST falso para testes: mesma forma de resposta da Upstash e scripts Lua
 // executados de verdade (fengari), para o cliente real percorrer o caminho real.
+// Conta os comandos como o Upstash cobra: cada comando, cada EVAL e cada
+// redis.call dentro de um script.
 import http from "node:http";
 import { fileURLToPath } from "node:url";
 import fengari from "fengari";
@@ -13,6 +15,11 @@ function command(hash, [name, ...args]) {
       return [...hash.entries()].flat();
     case "hget":
       return hash.get(rest[0]) ?? null;
+    case "hmget":
+      return rest.map((field) => hash.get(field) ?? null);
+    case "set":
+      hash.set("", rest[0]);
+      return "OK";
     case "hexists":
       return hash.has(rest[0]) ? 1 : 0;
     case "hset":
@@ -42,7 +49,8 @@ function pushValue(L, value) {
   else if (Array.isArray(value)) {
     lua.lua_createtable(L, value.length, 0);
     value.forEach((item, i) => {
-      lua.lua_pushstring(L, toLua(item));
+      if (item === null) lua.lua_pushboolean(L, 0); // como no Redis, campo ausente vira false
+      else lua.lua_pushstring(L, toLua(item));
       lua.lua_rawseti(L, -2, i + 1);
     });
   } else lua.lua_pushstring(L, toLua(value));
@@ -57,13 +65,14 @@ function setStringArray(L, name, values) {
   lua.lua_setglobal(L, toLua(name));
 }
 
-function evalScript(hash, script, keys, argv) {
+function evalScript(hash, script, keys, argv, count) {
   const L = lauxlib.luaL_newstate();
   lualib.luaL_openlibs(L);
   lua.lua_createtable(L, 0, 1);
   lua.lua_pushcfunction(L, (state) => {
     const args = [];
     for (let i = 1; i <= lua.lua_gettop(state); i++) args.push(toJs(lua.lua_tolstring(state, i)));
+    count();
     pushValue(state, command(hash, args));
     return 1;
   });
@@ -80,15 +89,17 @@ function evalScript(hash, script, keys, argv) {
 
 export function startFakeUpstash(port = 0) {
   const rooms = new Map();
-  const state = { down: false };
+  const state = { down: false, billed: 0 };
+  const count = () => state.billed++;
 
   function run(parsed) {
     const [name, ...args] = parsed;
+    count();
     if (String(name).toLowerCase() === "eval") {
       const [script, numKeys, ...rest] = args;
       const keys = rest.slice(0, Number(numKeys));
       if (!rooms.has(keys[0])) rooms.set(keys[0], new Map());
-      return evalScript(rooms.get(keys[0]), String(script), keys, rest.slice(Number(numKeys)));
+      return evalScript(rooms.get(keys[0]), String(script), keys, rest.slice(Number(numKeys)), count);
     }
     if (!rooms.has(args[0])) rooms.set(args[0], new Map());
     return command(rooms.get(args[0]), parsed);
@@ -102,6 +113,7 @@ export function startFakeUpstash(port = 0) {
         state.down = req.url === "/__down";
         return res.end("ok");
       }
+      if (req.url === "/__billed") return res.end(String(state.billed));
       res.setHeader("content-type", "application/json");
       if (state.down) {
         res.statusCode = 500;
@@ -129,7 +141,12 @@ export function startFakeUpstash(port = 0) {
 
   return new Promise((resolve) => {
     server.listen(port, "127.0.0.1", () => {
-      resolve({ url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() });
+      resolve({
+        url: `http://127.0.0.1:${server.address().port}`,
+        /** Comandos cobrados até agora, como o Upstash conta. */
+        billed: () => state.billed,
+        close: () => server.close(),
+      });
     });
   });
 }

@@ -7,6 +7,11 @@ const nextConfig: NextConfig = {
   env: {
     KLYPY_KEY: process.env.KLYPY_KEY ?? "",
   },
+  // Toda sala usa a mesma página estática, que lê o código da URL no navegador.
+  // Com uma rota dinâmica (/sala/[code]), cada link aberto invocaria uma função.
+  async rewrites() {
+    return [{ source: "/sala/:code", destination: "/sala" }];
+  },
 };
 
 export default nextConfig;
