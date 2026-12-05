@@ -16,8 +16,8 @@ import { CARD_INFO } from "./cardInfo";
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const points = (value: string) => `${value} ${value === "1" ? "ponto" : "pontos"}`;
 
-/** A marca não tem cores de sucesso, alerta e erro: o nível se distingue pelo
- *  ícone e pelo título, sempre no acento do segmento. */
+/** O tema não tem cores de sucesso, alerta e erro: o nível se distingue pelo
+ *  ícone e pelo título, sempre no acento. */
 const LEVEL_ICON: Record<AgreementLevel, SvgIconComponent> = {
   consensus: HandshakeOutlinedIcon,
   minor: CompareArrowsIcon,
@@ -85,10 +85,10 @@ export function ResultPanel({ analysis }: { analysis: VoteAnalysis }) {
           gap: 1.5,
           p: 2,
           borderRadius: "12px",
-          border: "var(--w2-borda-1) solid var(--w2-acento)",
+          border: "var(--sp-borda-1) solid var(--sp-acento)",
         }}
       >
-        <LevelIcon sx={{ color: "var(--w2-acento)", fontSize: 28, flexShrink: 0 }} />
+        <LevelIcon sx={{ color: "var(--sp-acento)", fontSize: 28, flexShrink: 0 }} />
         <Box>
           <Typography variant="h6" component="p" sx={{ lineHeight: 1.25 }}>
             {copy.title}
@@ -119,7 +119,7 @@ export function ResultPanel({ analysis }: { analysis: VoteAnalysis }) {
           const { Icon, label } = CARD_INFO[value];
           return (
             <Stack key={value} direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-              <Icon sx={{ color: "var(--w2-acento)", fontSize: 22 }} />
+              <Icon sx={{ color: "var(--sp-acento)", fontSize: 22 }} />
               <Typography variant="body2" sx={{ width: 72, fontWeight: 700 }}>
                 {value === COFFEE ? label : `${value} pts`}
               </Typography>
@@ -145,8 +145,8 @@ function Stat({ label, value }: { label: string; value: string }) {
       sx={{
         p: 1.5,
         borderRadius: "12px",
-        bgcolor: "var(--w2-superficie-elevada-2)",
-        border: "var(--w2-borda-1) solid var(--w2-borda)",
+        bgcolor: "var(--sp-superficie-elevada-2)",
+        border: "var(--sp-borda-1) solid var(--sp-borda)",
         textAlign: "center",
       }}
     >

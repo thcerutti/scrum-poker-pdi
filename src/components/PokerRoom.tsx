@@ -40,11 +40,11 @@ const POLL_INTERVAL_MS = 1500;
 const HEARTBEAT_INTERVAL_MS = 15_000;
 const RETRY_INTERVAL_MS = 3000;
 
-// Halo no acento do segmento chamando para revelar; não é sombra de elevação.
+// Halo no acento chamando para revelar; não é sombra de elevação.
 const pulse = keyframes`
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--w2-acento) 55%, transparent); }
-  70% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--w2-acento) 0%, transparent); }
-  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--w2-acento) 0%, transparent); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sp-acento) 55%, transparent); }
+  70% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--sp-acento) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sp-acento) 0%, transparent); }
 `;
 
 /** A sala expirou ou o link está errado. */

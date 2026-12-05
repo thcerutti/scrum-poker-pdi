@@ -16,7 +16,7 @@ export interface CardInfo {
 }
 
 /** Quanto mais partes o veículo tem, maior a entrega. A cor vem do acento do
- *  segmento (uma família por tela), então os ícones não têm cor própria. */
+ *  tema (uma cor de destaque por tela), então os ícones não têm cor própria. */
 export const CARD_INFO: Record<CardValue, CardInfo> = {
   "1": { label: "Skate", hint: "Poucas partes, entrega trivial", Icon: SkateboardingIcon },
   "2": { label: "Patinete", hint: "Simples, com alguma montagem", Icon: ElectricScooterIcon },

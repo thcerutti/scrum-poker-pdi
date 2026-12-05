@@ -18,7 +18,7 @@ Como o app reconhece cada pessoa, sem cadastro nem senha.
 
 - Quem tem o código da sala entra nela: não há senha nem convite.
 - Quem apaga os dados do navegador, ou usa outro navegador ou aparelho, é uma pessoa nova. Perde o voto, o lugar na fila e, se for o caso, o cargo de admin.
-- Não há limite para a criação de salas. O risco é aceito para uso interno.
+- Não há limite para a criação de salas. O risco é aceito, por ser um projeto pessoal.
 
 ## Verificação
 

@@ -6,7 +6,7 @@ Mantenha este arquivo curto: registre apenas o que um agente não conseguiria de
 
 ## Produto
 
-Planning poker web de uso interno, para os times do PDI na Way2. Os times estimam entregas em salas próprias, identificadas por um código de 6 caracteres e um link compartilhável, sem cadastro. As cartas seguem Fibonacci com a analogia de veículos (de skate a avião), e a identidade visual é a da Way2, com o acento do segmento PDI.
+Planning poker web, projeto pessoal de aprendizagem. Os times estimam entregas em salas próprias, identificadas por um código de 6 caracteres e um link compartilhável, sem cadastro. As cartas seguem Fibonacci com a analogia de veículos (de skate a avião).
 
 ## Stack
 
@@ -19,7 +19,7 @@ Planning poker web de uso interno, para os times do PDI na Way2. Os times estima
 ## Arquitetura
 
 - `src/app`: páginas e rotas de API (`/api/rooms`, `/api/rooms/[code]`).
-- `src/components`: interface. `src/lib`: regras, persistência e integrações. `src/styles/way2`: tokens da marca.
+- `src/components`: interface. `src/lib`: regras, persistência e integrações. `src/styles/tokens.css`: tokens visuais.
 - A sincronização é por polling (1,5 s), sem conexão persistente com o servidor.
 - Cada sala é um único hash no Redis, para que cada leitura custe um comando.
 - Toda regra que depende do estado atual é atômica, em script Lua: ler e depois escrever perde corridas entre instâncias.
@@ -31,9 +31,8 @@ Planning poker web de uso interno, para os times do PDI na Way2. Os times estima
 - Textos de interface, mensagens de erro, comentários e commits são em português do Brasil. Identificadores são em inglês.
 - Commits têm o título no presente da terceira pessoa ("Corrige...", "Adiciona...") e o corpo explica o motivo da mudança.
 - Importe de `src` pelo alias `@/`.
-- Nos estilos de componente, use as variáveis `--w2-*`. Os hex de `src/theme.ts` existem só porque a paleta do MUI os exige e devem espelhar os tokens.
-- Os tokens de `src/styles/way2` são cópia sem alteração dos oficiais da marca (skill `way2-marca`).
-- Regras da marca: tema sempre escuro, elevação por borda de 1 px e nunca por sombra, uma família de cor por tela, sem cores funcionais (o nível do resultado é indicado por ícone e título) e texto branco dentro dos cartões.
+- Nos estilos de componente, use as variáveis `--sp-*` de `src/styles/tokens.css`. Os hex de `src/theme.ts` existem só porque a paleta do MUI os exige e devem espelhar os tokens.
+- Regras visuais: tema sempre escuro, elevação por borda de 1 px e nunca por sombra, uma família de cor por tela, sem cores funcionais (o nível do resultado é indicado por ícone e título) e texto branco dentro dos cartões.
 
 ## Testes e qualidade
 

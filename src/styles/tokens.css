@@ -1,0 +1,57 @@
+/* Tokens do tema: sempre escuro, com um único acento verde. Os componentes usam
+   só estas variáveis (--sp-*). Os hex de src/theme.ts espelham estes valores,
+   porque a paleta do MUI exige cores literais. */
+:root {
+  /* Superfícies */
+  --sp-superficie: #0a1730; /* página */
+  --sp-superficie-elevada: #203460; /* cartão */
+  --sp-superficie-elevada-2: #10254a; /* bloco dentro do cartão, tooltip, aviso */
+
+  /* Texto */
+  --sp-texto: #ffffff;
+  --sp-texto-inverso: #0a1730; /* texto sobre o acento */
+
+  /* Borda: a elevação é sempre borda de 1 px, nunca sombra */
+  --sp-borda: #3a5285;
+  --sp-borda-elevada: #3a5285;
+  --sp-borda-1: 1px;
+  --sp-borda-2: 2px;
+
+  /* Acento */
+  --sp-acento: #00b856; /* texto, ícone, borda, preenchimento de botão */
+  --sp-acento-area-elevada: #00b856; /* área sobre cartão, sem texto em cima */
+  --sp-acento-tag-borda: #00b856;
+  --sp-acento-tag-texto-elevado: #ffffff; /* tag dentro do cartão tem texto branco */
+
+  /* Foco */
+  --sp-foco: #00b856;
+  --sp-foco-largura: 2px;
+  --sp-foco-deslocamento: 2px;
+
+  /* Forma e movimento */
+  --sp-raio-pill: 999px;
+  --sp-mov-2: 200ms;
+  --sp-mov-3: 320ms;
+  --sp-mov-curva: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Fundo da página: degradê escuro com dois brilhos fracos atrás do conteúdo */
+  --sp-grad-base-profundidade: linear-gradient(180deg, #10254a 0%, #0a1730 55%, #0a1730 100%);
+  --sp-grad-brilho-acento: radial-gradient(
+    58% 52% at 78% 12%,
+    color-mix(in srgb, var(--sp-acento) 14%, transparent) 0%,
+    transparent 68%
+  );
+  --sp-grad-brilho-elev: radial-gradient(
+    70% 58% at 10% 92%,
+    color-mix(in srgb, #203460 60%, transparent) 0%,
+    transparent 72%
+  );
+}
+
+/* A face da carta é uma superfície clara dentro do tema escuro: o trecho troca
+   para fundo branco, texto escuro e o acento no tom mais fechado. */
+.face-clara {
+  --sp-superficie: #ffffff;
+  --sp-texto: #1e1e1e;
+  --sp-acento: #007f32;
+}

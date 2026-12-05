@@ -13,13 +13,13 @@ interface SeatProps {
   extreme: "min" | "max" | null;
 }
 
-/** Tag da marca sobre o cartão: contorno no acento, fundo transparente, texto branco. */
+/** Tag sobre o cartão: contorno no acento, fundo transparente, texto branco. */
 const tagSx = {
   px: 1,
   py: 0.25,
-  borderRadius: "var(--w2-raio-pill)",
-  border: "var(--w2-borda-1) solid var(--w2-acento-tag-borda)",
-  color: "var(--w2-acento-tag-texto-elevado)",
+  borderRadius: "var(--sp-raio-pill)",
+  border: "var(--sp-borda-1) solid var(--sp-acento-tag-borda)",
+  color: "var(--sp-acento-tag-texto-elevado)",
   fontSize: "0.75rem",
   fontWeight: 700,
   letterSpacing: "0.14em",
@@ -41,7 +41,7 @@ export function Seat({ participant, revealed, isMe, isAdmin, extreme }: SeatProp
               sx={{
                 display: "grid",
                 transformStyle: "preserve-3d",
-                transition: "transform var(--w2-mov-3) var(--w2-mov-curva)",
+                transition: "transform var(--sp-mov-3) var(--sp-mov-curva)",
                 transform: faceUp ? "rotateY(0deg)" : "rotateY(180deg)",
                 "& > *": { gridArea: "1 / 1", backfaceVisibility: "hidden" },
               }}
@@ -57,7 +57,7 @@ export function Seat({ participant, revealed, isMe, isAdmin, extreme }: SeatProp
             sx={{
               aspectRatio: "5 / 7",
               borderRadius: "10%/7%",
-              border: "var(--w2-borda-2) dashed var(--w2-borda)",
+              border: "var(--sp-borda-2) dashed var(--sp-borda)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
