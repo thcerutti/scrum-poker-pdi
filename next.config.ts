@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   env: {
     KLYPY_KEY: process.env.KLYPY_KEY ?? "",
   },
+  experimental: {
+    agentUpgrade: "security",
+  },
 };
 
 export default nextConfig;
